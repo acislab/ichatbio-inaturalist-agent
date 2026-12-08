@@ -17,6 +17,7 @@ from tools.util import (
     generate_search_parameters,
     make_llm_response_model,
     make_system_prompt,
+    resolve_taxon_name,
     upsize_photo_urls,
 )
 from util import AIGenerationException
@@ -65,6 +66,11 @@ async def find_occurrence_records(request: str, runtime: ToolRuntime):
 
         json_params = params.model_dump(exclude_none=True, by_alias=True)
         await process.log("Generated search parameters", data=json_params)
+
+        # Replace the taxon name with its taxon ID so that the search includes all descendant taxa
+        taxon_message = await resolve_taxon_name(json_params)
+        if taxon_message:
+            await process.log(taxon_message)
 
         api_query_url = build_query_url(API_URL, {**DEFAULT_PARAMS, **json_params, "fields": OBSERVATION_FIELDS})
         await process.log(f"Sending a GET request to the iNaturalist observations API at {api_query_url}")
@@ -139,8 +145,9 @@ def get_system_prompt():
             retry=False,
         ),
         "Birds observed in June 2020": LLMResponseModel(
-            plan="Birds are the iconic taxon Aves. A whole year and month are set with the year and month fields.",
-            search_parameters=ObservationsQueryParams(iconic_taxa=["Aves"], year=2020, month=6),
+            plan="Birds are the class Aves, so I put its scientific name in taxon_name. A whole year and month are set"
+                 " with the year and month fields.",
+            search_parameters=ObservationsQueryParams(taxon_name="Aves", year=2020, month=6),
             artifact_description="Bird observations from June 2020",
             warnings=None,
             retry=False,
@@ -173,6 +180,14 @@ def get_system_prompt():
         "Birds observed in Florida": LLMResponseModel.model_construct(
             plan="The request names a region but gives no coordinates or place ID. I cannot look up place IDs and must"
                  " not guess them, so I should abort.",
+            search_parameters=None,
+            artifact_description=None,
+            warnings=None,
+            retry=False,
+        ),
+        "Which country has the most Rattus rattus observations?": LLMResponseModel.model_construct(
+            plan="I can only retrieve matching observations. I cannot group, count or compare them by country, and any"
+                 " search I choose would not answer the request, so I should abort.",
             search_parameters=None,
             artifact_description=None,
             warnings=None,

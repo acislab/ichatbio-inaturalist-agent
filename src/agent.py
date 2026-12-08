@@ -33,7 +33,7 @@ class INaturalistAgent(IChatBioAgent):
             entrypoints=[
                 AgentEntrypoint(
                     id="search_inaturalist_observations",
-                    description="Retrieves data from iNaturalist, including observations and associated photos and sounds.",
+                    description="Retrieves data from iNaturalist, including observations and associated photos and sounds. Returns the total number of matching observations (so it can answer 'how many observations' questions) and a sample of up to 200 records. It cannot group, rank or compare observations across categories such as countries, places or species.",
                 ),
             ],
         )

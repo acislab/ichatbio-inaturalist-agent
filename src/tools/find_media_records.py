@@ -16,6 +16,7 @@ from tools.util import (
     generate_search_parameters,
     make_llm_response_model,
     make_system_prompt,
+    resolve_taxon_name,
     upsize_photo_urls,
 )
 from util import AIGenerationException
@@ -59,6 +60,11 @@ async def find_media_records(request: str, runtime: ToolRuntime):
 
         json_params = params.model_dump(exclude_none=True, by_alias=True)
         await process.log("Generated search parameters", data=json_params)
+
+        # Replace the taxon name with its taxon ID so that the search includes all descendant taxa
+        taxon_message = await resolve_taxon_name(json_params)
+        if taxon_message:
+            await process.log(taxon_message)
 
         api_query_url = build_query_url(API_URL, {**DEFAULT_PARAMS, **json_params, "fields": OBSERVATION_FIELDS})
         await process.log(f"Sending a GET request to the iNaturalist observations API at {api_query_url}")
@@ -117,8 +123,8 @@ def get_system_prompt():
             retry=False,
         ),
         "Recordings of birds": LLMResponseModel(
-            plan="Birds are the iconic taxon Aves, and recordings are sounds.",
-            search_parameters=ObservationsQueryParams(iconic_taxa=["Aves"], sounds=True),
+            plan="Birds are the class Aves, so I put its scientific name in taxon_name, and recordings are sounds.",
+            search_parameters=ObservationsQueryParams(taxon_name="Aves", sounds=True),
             artifact_description="Bird observations that have sound recordings",
             warnings=None,
             retry=False,

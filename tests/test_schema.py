@@ -107,10 +107,10 @@ def test_license_accepts_documented_values_only():
             make(license=bad)
 
 
-def test_iconic_taxa_accepts_a_list_and_rejects_unknown_groups():
-    assert make(iconic_taxa=["Aves", "Mammalia"]).iconic_taxa == ["Aves", "Mammalia"]
+def test_iconic_taxa_is_no_longer_accepted():
+    # Broad groups are searched with their scientific name in taxon_name instead
     with pytest.raises(ValidationError):
-        make(iconic_taxa=["Birds"])
+        make(iconic_taxa=["Aves"])
 
 
 def test_llm_generation_parses_nested_parameters():
