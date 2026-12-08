@@ -13,9 +13,32 @@ from schema import ObservationsQueryParams
 from tools import find_media_records as media_mod
 from tools import find_occurrence_records as find_mod
 from tools.context import current_context
+import tools.util as tutil
 from tools.util import upsize_photo_urls
 
 RUNTIME = SimpleNamespace(state={"messages": []})
+
+
+# Fake answers from the iNaturalist taxa API, so no test needs the network
+TAXA = {
+    "rattus rattus": [{"id": 12345, "name": "Rattus rattus", "rank": "species"}],
+    "aves": [
+        {"id": 3, "name": "Aves", "rank": "class"},
+        {"id": 999, "name": "Avesta", "rank": "genus"},  # a fuzzy match that must not be picked
+    ],
+}
+
+
+@pytest.fixture(autouse=True)
+def fake_taxa(monkeypatch):
+    lookups = []
+
+    async def _fetch_taxa(name):
+        lookups.append(name)
+        return TAXA.get(name.strip().casefold(), [])
+
+    monkeypatch.setattr(tutil, "fetch_taxa", _fetch_taxa)
+    return lookups
 
 
 @pytest.fixture
@@ -74,7 +97,8 @@ async def test_find_builds_url_from_schema_and_makes_artifact(context, messages,
     result = await find_mod.find_occurrence_records.coroutine(request="rats", runtime=RUNTIME)
 
     assert "photos=true" in seen[0]
-    assert "taxon_name=Rattus+rattus" in seen[0]
+    assert "taxon_id=12345" in seen[0]
+    assert "taxon_name" not in seen[0]
     assert seen[0].startswith("https://api.inaturalist.org/v2/observations?")
     assert "fields=all" in seen[0]
     assert "order_by=random" in seen[0]
@@ -164,7 +188,7 @@ async def test_media_forces_photos_true(context, messages, monkeypatch):
 async def test_media_does_not_force_photos_for_sounds(context, messages, monkeypatch):
     seen = []
     monkeypatch.setattr(
-        media_mod, "generate_search_parameters", fake_generate(ObservationsQueryParams(iconic_taxa=["Aves"], sounds=True))
+        media_mod, "generate_search_parameters", fake_generate(ObservationsQueryParams(taxon_name="Aves", sounds=True))
     )
     monkeypatch.setattr(media_mod, "query_inaturalist_observations", fake_query([{"id": 1}], 1, seen))
 
@@ -172,6 +196,77 @@ async def test_media_does_not_force_photos_for_sounds(context, messages, monkeyp
 
     assert "sounds=true" in seen[0]
     assert "photos=true" not in seen[0]
+    assert "taxon_id=3" in seen[0]
+
+
+@pytest.mark.asyncio
+async def test_find_searches_the_taxon_id_for_an_exact_name_match(context, messages, monkeypatch, fake_taxa):
+    seen = []
+    params = ObservationsQueryParams(taxon_name="aves", year=2020)
+    monkeypatch.setattr(find_mod, "generate_search_parameters", fake_generate(params))
+    monkeypatch.setattr(find_mod, "query_inaturalist_observations", fake_query([{"id": 1}], 10, seen))
+
+    await find_mod.find_occurrence_records.coroutine(request="birds in 2020", runtime=RUNTIME)
+
+    assert fake_taxa == ["aves"]
+    assert "taxon_id=3" in seen[0]  # the exact match, not the fuzzy "Avesta"
+    assert "taxon_name" not in seen[0]
+    assert "year=2020" in seen[0]
+
+
+@pytest.mark.asyncio
+async def test_find_falls_back_to_taxon_name_without_an_exact_match(context, messages, monkeypatch):
+    seen = []
+    params = ObservationsQueryParams(taxon_name="Zzzz zzzz")
+    monkeypatch.setattr(find_mod, "generate_search_parameters", fake_generate(params))
+    monkeypatch.setattr(find_mod, "query_inaturalist_observations", fake_query([{"id": 1}], 10, seen))
+
+    await find_mod.find_occurrence_records.coroutine(request="zzzz", runtime=RUNTIME)
+
+    assert "taxon_name=Zzzz+zzzz" in seen[0]
+    assert "taxon_id" not in seen[0]
+
+
+@pytest.mark.asyncio
+async def test_find_still_searches_when_the_taxon_lookup_fails(context, messages, monkeypatch):
+    seen = []
+
+    async def failing_lookup(name):
+        raise RuntimeError("taxa API down")
+
+    params = ObservationsQueryParams(taxon_name="Rattus rattus")
+    monkeypatch.setattr(tutil, "fetch_taxa", failing_lookup)
+    monkeypatch.setattr(find_mod, "generate_search_parameters", fake_generate(params))
+    monkeypatch.setattr(find_mod, "query_inaturalist_observations", fake_query([{"id": 1}], 10, seen))
+
+    await find_mod.find_occurrence_records.coroutine(request="rats", runtime=RUNTIME)
+
+    assert "taxon_name=Rattus+rattus" in seen[0]
+    assert any(isinstance(m, ArtifactResponse) for m in messages)
+
+
+@pytest.mark.asyncio
+async def test_find_does_not_look_up_anything_without_a_taxon_name(context, messages, monkeypatch, fake_taxa):
+    seen = []
+    monkeypatch.setattr(find_mod, "generate_search_parameters", fake_generate(ObservationsQueryParams(q="nest")))
+    monkeypatch.setattr(find_mod, "query_inaturalist_observations", fake_query([{"id": 1}], 10, seen))
+
+    await find_mod.find_occurrence_records.coroutine(request="nests", runtime=RUNTIME)
+
+    assert fake_taxa == []
+
+
+@pytest.mark.asyncio
+async def test_media_searches_the_taxon_id_for_an_exact_name_match(context, messages, monkeypatch):
+    seen = []
+    params = ObservationsQueryParams(taxon_name="Rattus rattus")
+    monkeypatch.setattr(media_mod, "generate_search_parameters", fake_generate(params))
+    monkeypatch.setattr(media_mod, "query_inaturalist_observations", fake_query([{"id": 1}], 1, seen))
+
+    await media_mod.find_media_records.coroutine(request="photos of rats", runtime=RUNTIME)
+
+    assert "taxon_id=12345" in seen[0]
+    assert "taxon_name" not in seen[0]
 
 
 @pytest.mark.asyncio

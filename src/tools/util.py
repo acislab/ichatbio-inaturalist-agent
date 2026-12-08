@@ -4,7 +4,9 @@ import re
 import types
 from contextlib import contextmanager
 from typing import Optional, Self, Type, TypeVar
+from urllib.parse import urlencode
 
+import httpx
 import instructor
 import langchain.tools
 from ichatbio.agent_response import ArtifactResponse, ResponseContext
@@ -125,6 +127,55 @@ def upsize_photo_urls(data, size: str = PHOTO_SIZE) -> int:
         for item in data:
             changed += upsize_photo_urls(item, size)
     return changed
+
+
+TAXA_API_URL = "https://api.inaturalist.org/v2/taxa"
+TAXA_FIELDS = "id,name,rank,preferred_common_name"
+
+
+async def fetch_taxa(name: str) -> list[dict]:
+    """
+    Searches the iNaturalist taxa API for a name. Returns the taxa it found, each with an id, name, rank and
+    preferred_common_name. The search is fuzzy, so the results can include taxa whose names only look similar.
+    """
+    url = f"{TAXA_API_URL}?{urlencode({'q': name, 'fields': TAXA_FIELDS})}"
+    async with httpx.AsyncClient(follow_redirects=True, timeout=20) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+        return response.json().get("results", [])
+
+
+async def resolve_taxon_name(json_params: dict) -> Optional[str]:
+    """
+    Replaces "taxon_name" in the search parameters with the matching "taxon_id", so that the search covers the taxon and
+    all its descendants (for example every bird for "Aves"). The change is only made when exactly one taxon has a
+    scientific name that matches the text exactly, ignoring capitals. Otherwise "taxon_name" stays in the parameters
+    and the plain name search is used. A failed lookup never stops the search.
+
+    The search parameters are changed in place. Returns a message that tells the user what happened, or None if there
+    was nothing to look up.
+    """
+    name = json_params.get("taxon_name")
+    if not name or "taxon_id" in json_params:
+        return None
+
+    try:
+        taxa = await fetch_taxa(name)
+    except Exception as e:
+        return f'The taxon lookup for "{name}" failed ({e}), so the search uses the plain taxon_name search instead.'
+
+    matches = [taxon for taxon in taxa if str(taxon.get("name", "")).casefold() == name.strip().casefold()]
+    if len(matches) != 1:
+        reason = "No taxon has exactly that scientific name" if not matches else "More than one taxon has that name"
+        return f'{reason} for "{name}", so the search uses the plain taxon_name search instead.'
+
+    taxon = matches[0]
+    del json_params["taxon_name"]
+    json_params["taxon_id"] = taxon["id"]
+    return (
+        f'Searching for {taxon.get("rank", "taxon")} {taxon["name"]} (taxon_id {taxon["id"]}), including all its'
+        f" descendant taxa."
+    )
 
 
 system_prompt_template = """

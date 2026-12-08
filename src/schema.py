@@ -6,7 +6,7 @@ recognize, so an undocumented field can look valid while filtering nothing. extr
 validation (and get retried) if it invents a field.
 """
 from datetime import date
-from typing import List, Literal, Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,7 +35,9 @@ class ObservationsQueryParams(BaseModel):
     )
     taxon_name: Optional[str] = Field(
         None,
-        description="A scientific or common taxon name. Includes descendant taxa. A common name can match several taxa.",
+        description="A scientific taxon name at any rank, such as \"Rattus rattus\", \"Rattus\" or \"Aves\". The tool "
+                    "looks the name up and searches that taxon together with all its descendant taxa. If there is no "
+                    "exact scientific name match, the text is used for a plain name search instead.",
     )
     taxon_id: Optional[int] = Field(
         None,
@@ -45,10 +47,6 @@ class ObservationsQueryParams(BaseModel):
     without_taxon_id: Optional[int] = Field(
         None, description="Exclude observations of this taxon ID and its descendants. Only set if the request states the ID."
     )
-    iconic_taxa: Optional[List[Literal[
-        "Plantae", "Animalia", "Mollusca", "Reptilia", "Aves", "Amphibia", "Actinopterygii", "Mammalia",
-        "Insecta", "Arachnida", "Fungi", "Protozoa", "Chromista", "unknown"
-    ]]] = Field(None, description="Broad taxon groups. Observations of any of the listed groups match.")
     rank: Optional[str] = Field(
         None, description="Only observations whose identified taxon has this rank.", examples=["species", "genus", "family"]
     )

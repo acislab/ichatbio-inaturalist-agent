@@ -23,14 +23,6 @@ Searching for a value
 }
 ```
 
-Searching for multiple values (only "iconic_taxa" accepts a list, and any of the listed values match)
-
-```
-{
-  "iconic_taxa": ["Aves", "Mammalia"]
-}
-```
-
 Free text searching (use only when no other parameter fits)
 
 ```
@@ -111,13 +103,11 @@ Set only the parameters the request needs. Unset parameters are not sent.
 
 ### Taxon
 
-- `taxon_name`: A scientific or common name. Includes descendant taxa, so "Aves" matches all birds and "Rattus"
-  matches every species in the genus. A common name can match several taxa.
+- `taxon_name`: A scientific name at any rank, such as "Rattus rattus", "Rattus" or "Aves". The tool looks the name up
+  and searches that taxon together with all its descendant taxa, so "Aves" matches all birds and "Rattus" matches every
+  species in the genus. If there is no exact scientific name match, the text is used for a plain name search instead.
 - `taxon_id`: A numeric taxon ID. Only set it when the request gives the ID. Never guess it.
 - `without_taxon_id`: Exclude this taxon ID and its descendants. Only set it when the request gives the ID.
-- `iconic_taxa`: A list of broad groups. Allowed values: Plantae, Animalia, Mollusca, Reptilia, Aves, Amphibia,
-  Actinopterygii, Mammalia, Insecta, Arachnida, Fungi, Protozoa, Chromista, unknown. Observations of any listed group
-  match.
 - `rank`: Only observations identified to this taxonomic rank, such as species, genus or family.
 - `q`: Free-text search. Use it only when no other parameter fits.
 

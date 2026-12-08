@@ -24,8 +24,8 @@ def test_strings_are_url_encoded():
 
 
 def test_lists_repeat_a_bracketed_key():
-    url = build_query_url(API, {"iconic_taxa": ["Aves", "Mammalia"]})
-    assert query_of(url) == [("iconic_taxa[]", "Aves"), ("iconic_taxa[]", "Mammalia")]
+    url = build_query_url(API, {"id": [1, 2]})
+    assert query_of(url) == [("id[]", "1"), ("id[]", "2")]
 
 
 def test_dates_are_iso_formatted():
@@ -44,11 +44,11 @@ def test_url_starts_with_the_api_endpoint():
 
 def test_schema_output_round_trips_into_a_correct_url():
     params = ObservationsQueryParams(
-        taxon_name="Rattus rattus", photos=True, native=False, d1="2020-01-01", iconic_taxa=["Aves"]
+        taxon_name="Rattus rattus", photos=True, native=False, d1="2020-01-01", taxon_id=3
     ).model_dump(exclude_none=True, by_alias=True)
     query = dict(query_of(build_query_url(API, params)))
     assert query["photos"] == "true"
     assert query["native"] == "false"
     assert query["d1"] == "2020-01-01"
     assert query["taxon_name"] == "Rattus rattus"
-    assert query["iconic_taxa[]"] == "Aves"
+    assert query["taxon_id"] == "3"

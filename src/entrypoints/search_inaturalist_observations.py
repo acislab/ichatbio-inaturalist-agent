@@ -43,8 +43,6 @@ Boolean values must be expressed as true or false.
 Use enums and constrained values exactly as specified in the schema:
 
 license, photo_license, order_by, quality_grade, etc. must be from their allowed list.
-
-If multiple values are specified for iconic_taxa, include them as a list.
 """
 
 

@@ -68,6 +68,11 @@ def run_agent(monkeypatch):
 
         monkeypatch.setattr(find_mod, "query_inaturalist_observations", fake_query)
 
+        async def fake_fetch_taxa(name):
+            return [{"id": 12345, "name": "Rattus rattus", "rank": "species"}]
+
+        monkeypatch.setattr(tutil, "fetch_taxa", fake_fetch_taxa)
+
         messages = []
         context = ResponseContext(InMemoryResponseChannel(messages))
         await agent_module.INaturalistAgent().run(context, "request", "search_inaturalist_observations", None, None)
@@ -93,6 +98,7 @@ async def test_agent_searches_then_finishes(run_agent):
         total=5,
     )
     assert len(urls) == 1 and "photos=true" in urls[0] and "quality_grade=research" in urls[0]
+    assert "taxon_id=12345" in urls[0] and "taxon_name" not in urls[0]
     assert any(isinstance(m, ArtifactResponse) for m in messages)
     assert isinstance(messages[-1], DirectResponse) and messages[-1].text == "Found the observations."
 
